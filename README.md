@@ -1,11 +1,13 @@
 # OpenSCAD Physical Design
 
-A Claude Code plugin for designing real-world, 3D-printable objects in OpenSCAD. It packages a repeatable **try → study → test → analyse** iteration loop, plus two MCP tools that catch failure classes no mesh check or slicer support-count ever will:
+A Claude Code plugin for designing real-world, 3D-printable objects in OpenSCAD. It packages a repeatable **try → study → test → analyse** iteration loop, plus four MCP tools that catch failure classes no mesh check or slicer support-count ever will:
 
 - **`assembly_motion_check`** — for multi-part/interlocking designs, checks whether one part can actually be moved into its mated position along a candidate straight-line axis without colliding with the other. Catches undercut-vs-assembly-axis mismatches (a connector that needs to flex to assemble) before you ever print it.
 - **`strength_check`** — estimates whether a given wall/connector cross-section survives a stated load, using basic beam theory with an FDM-appropriate safety knockdown. Catches "geometrically valid but too thin to survive handling" before you ever print it.
+- **`mount_orientation_check`** — checks whether a mounting hole's axis actually points the direction a real fastener needs to travel. Catches "the holes are drilled through the wrong face entirely" — a real bracket had its mounting holes 90 degrees off, through the part's depth instead of its mounting plate's thickness, and no other check here would ever have flagged it.
+- **`stability_check`** — checks whether a freestanding object (a stand, a riser, anything not bolted down) stays upright at rest and under a stated push, using moment-balance. Catches "this looks stable but tips over the moment it's actually carrying its real load" — a phone stand and a monitor riser both looked fine by eye and both failed this check on the first sizing attempt.
 
-Both tools exist because a real modular-tile OpenSCAD design (a separate, unpublished personal project) hit exactly these two failure modes in real testing — an undercut tab that couldn't physically be clipped together, and a boundary bar that was flimsy in real handling — and nothing in the existing mesh-validation/slicing toolchain caught either one. See `plugin/mcp-server/tests/` for both tools' regression tests, built directly from that real geometry.
+All four tools exist because real designs hit these exact failure modes in real testing, and nothing in the existing mesh-validation/slicing toolchain caught any of them. See `plugin/mcp-server/tests/` for all four tools' regression tests, built directly from that real geometry — including two cases (the wall bracket, the monitor riser) where the tool caught a genuine design mistake before it was ever presented as finished.
 
 ## What's in here
 
