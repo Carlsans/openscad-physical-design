@@ -1,14 +1,19 @@
 """
-MCP stdio server exposing four verification tools this project needed but
-didn't have, each built after a real design mistake exposed a gap: whether
-a multi-part assembly can physically be moved together (assembly_motion_check),
-whether a cross-section is strong enough for a stated load (strength_check),
-whether a mounting hole's axis actually points where a fastener needs to go
-(mount_orientation_check), and whether a freestanding object tips over
-(stability_check). STL-consuming tools take file paths (matching how a
-Claude session actually has this data available after
-`openscad -o part.stl part.scad`); the newer two take plain numeric/vector
-parameters since their inputs are design intent, not mesh geometry.
+MCP stdio server exposing seven verification tools this project needed but
+didn't have, each built after a real design mistake (or a real measurement
+gap) exposed something no other check caught: whether a multi-part assembly
+can physically be moved together (assembly_motion_check), whether a
+cross-section is strong enough for a stated load (strength_check), whether
+a mounting hole's axis actually points where a fastener needs to go
+(mount_orientation_check), whether a freestanding object tips over
+(stability_check), how thick the narrowest surviving connection between two
+features is (thin_section_check), whether any feature crosses a stated
+keep-out plane (keepout_plane_check), and whether a rigid feature can
+actually drop/slide into its resting position (drop_fit_check). STL-
+consuming tools take file paths (matching how a Claude session actually has
+this data available after `openscad -o part.stl part.scad`); tools whose
+inputs are design intent rather than mesh geometry take plain numeric/
+vector parameters instead.
 """
 
 from typing import Literal, Optional
@@ -20,21 +25,32 @@ from assembly_motion_check import check_assembly_motion
 from strength_check import MATERIALS, check_beam_strength
 from mount_orientation_check import check_mount_hole_orientation
 from stability_check import check_stability
+from thin_section_check import check_thin_section
+from keepout_plane_check import check_keepout_plane
+from drop_fit_check import check_drop_fit
 
 mcp = FastMCP(
     name="physical-design-checks",
     instructions=(
-        "Four checks for OpenSCAD/3D-printed physical designs, each built "
-        "after a real design mistake exposed a gap no other check caught: "
+        "Seven checks for OpenSCAD/3D-printed physical designs, each built "
+        "after a real design mistake or a real measurement gap exposed "
+        "something no other check caught: "
         "(1) whether a multi-part assembly's connectors can actually be "
         "moved together without collision along a candidate axis, (2) "
         "whether a given wall/connector cross-section is strong enough for "
         "a stated load, (3) whether a mounting hole's axis actually points "
         "where a fastener needs to travel (a real bracket had holes drilled "
-        "90 degrees off, through the wrong face entirely), and (4) whether "
-        "a freestanding object tips over at rest or under a stated push. "
-        "None of these replace a real print test -- all four narrow what "
-        "needs testing physically."
+        "90 degrees off, through the wrong face entirely), (4) whether "
+        "a freestanding object tips over at rest or under a stated push, "
+        "(5) how thick the narrowest surviving connection between two named "
+        "features is (previously hand-rolled in Shapely twice), (6) whether "
+        "any part of a mesh crosses a stated keep-out plane (previously "
+        "verified by eyeballing mesh bounds), and (7) whether a rigid "
+        "feature can actually drop/slide into its resting position without "
+        "jamming, and how deep it really gets (previously a hand-computed "
+        "resting position, once gotten wrong via the leading-edge-vs-center "
+        "trap). None of these replace a real print test -- all seven narrow "
+        "what needs testing physically."
     ),
 )
 
@@ -244,6 +260,151 @@ def stability_check(
         "com_xy": result.com_xy,
         "tipping_edge": result.tipping_edge,
         "distance_to_tipping_edge_mm": result.distance_to_tipping_edge_mm,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def thin_section_check(
+    stl_path: str,
+    region_a_box: list[float],
+    region_b_box: list[float],
+    z_heights: Optional[list[float]] = None,
+    min_wall_mm: float = 3.0,
+    max_probe_mm: float = 8.0,
+    step_mm: float = 0.25,
+) -> dict:
+    """
+    Measure the thinnest surviving connection between two named regions of
+    a solid (e.g. a funnel wall and the mounting plate it joins), at one or
+    more Z heights, via progressive erosion. Use this instead of hand-
+    rolling a Shapely erosion loop -- this exact measurement has been done
+    by hand twice already on real designs (a grid tile's flimsy half-
+    thickness boundary bars; a broom holder's funnel/plate junction neck).
+
+    This is a 2D-slice estimate at the Z heights you probe, not a true 3D
+    minimum over every height and direction -- probe the Z heights that
+    actually matter for the feature in question.
+
+    stl_path: path to the exported mesh (`openscad -o part.stl part.scad`).
+    region_a_box, region_b_box: [minx, miny, maxx, maxy] (mm) marking the
+        two features whose connection is being measured -- these only need
+        to unambiguously overlap the real feature, not be pixel-exact.
+    z_heights: Z values (mm) to probe. Default: 3 slices at 25/50/75% of
+        the mesh's own Z extent.
+    min_wall_mm: minimum acceptable thinnest-connection thickness (mm).
+    max_probe_mm: largest erosion distance tried per side (mm) -- raise if
+        a real wall might be thicker than 2*max_probe_mm.
+    step_mm: erosion step size (mm) -- smaller is more precise, slower.
+    """
+    mesh = trimesh.load(stl_path, force="mesh")
+    result = check_thin_section(
+        mesh, region_a_box, region_b_box, z_heights, min_wall_mm, max_probe_mm, step_mm
+    )
+    return {
+        "passed": result.passed,
+        "min_thickness_mm": result.min_thickness_mm,
+        "min_thickness_z": result.min_thickness_z,
+        "min_wall_mm": result.min_wall_mm,
+        "per_z_thickness_mm": result.per_z_thickness_mm,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def keepout_plane_check(
+    stl_path: str,
+    plane_point: list[float],
+    plane_normal: list[float],
+    tolerance_mm: float = 0.01,
+) -> dict:
+    """
+    Check whether any part of a mesh crosses a stated keep-out plane -- e.g.
+    "no feature may project behind the wall-mounting plane" or "above the
+    desk surface." This is Interrogate answer #4 (Surroundings: what must
+    this NOT collide with) made into a runnable check, instead of manually
+    reading mesh bounds (which can miss a single offending vertex).
+
+    stl_path: path to the exported mesh.
+    plane_point: [x, y, z] (mm) -- any point on the keep-out plane.
+    plane_normal: [x, y, z] -- the ALLOWED side of the plane is the side
+        plane_normal points toward. Anything on the opposite side by more
+        than tolerance_mm fails.
+    tolerance_mm: how far past the plane, on the disallowed side, counts as
+        a real violation rather than floating-point/meshing noise.
+    """
+    mesh = trimesh.load(stl_path, force="mesh")
+    result = check_keepout_plane(mesh, plane_point, plane_normal, tolerance_mm)
+    return {
+        "passed": result.passed,
+        "worst_violation_mm": result.worst_violation_mm,
+        "worst_vertex": result.worst_vertex,
+        "plane_point": result.plane_point,
+        "plane_normal": result.plane_normal,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def drop_fit_check(
+    fixed_stl_path: str,
+    object_extents: list[float],
+    axis: list[float],
+    start_position: list[float],
+    search_bound_mm: float,
+    required_reach_mm: Optional[float] = None,
+    steps: int = 60,
+    min_penetration_volume_mm3: float = 0.5,
+) -> dict:
+    """
+    Check whether the largest RIGID feature that must pass through an
+    opening (a connector, an end cap, a fastener head -- not the cable/
+    handle/bolt shaft it's attached to) can actually drop/slide into its
+    resting position without jamming, and report how deep it really gets.
+    This is the cable-clip bug class (a closed loop sized to the bare cable
+    that could never admit the cable's rigid connector) made into one
+    automated check, instead of a hand-computed resting position -- a trap
+    that's been gotten wrong by hand once already (using the object's
+    CENTER instead of its LEADING FACE to judge whether it fits).
+
+    Orchestrates existing checks rather than duplicating collision code:
+    scans along `axis` for the first real collision (boolean intersection
+    volume above `min_penetration_volume_mm3`), refines that jam point by
+    bisection, then confirms the approach path is genuinely clear via
+    assembly_motion_check.
+
+    fixed_stl_path: path to the stationary cavity/body mesh.
+    object_extents: [x, y, z] box size (mm) of the rigid feature to test.
+    axis: 3-vector, direction of travel as the object descends/enters
+        (need not be normalized).
+    start_position: [x, y, z] -- the box's center position at the START of
+        its travel, fully clear of the fixed mesh. The search only ever
+        moves it FURTHER along `axis` from here.
+    search_bound_mm: an upper bound (mm) on how far along `axis` to search
+        -- must be far enough to reach past the object's true resting
+        depth; a generous overshoot is fine and doesn't change the answer,
+        only the search cost.
+    required_reach_mm: if given, the minimum displacement (mm from
+        start_position) the object must reach for `passed` to be True.
+        None means "just report the deepest reach, no target."
+    steps: sample count for the initial scan and the final approach-path
+        confirmation.
+    min_penetration_volume_mm3: minimum actual overlap volume to count a
+        sampled position as a real collision rather than touching contact
+        -- same convention and default as assembly_motion_check.
+    """
+    fixed_mesh = trimesh.load(fixed_stl_path, force="mesh")
+    result = check_drop_fit(
+        fixed_mesh, object_extents, axis, start_position, search_bound_mm,
+        required_reach_mm, steps, min_penetration_volume_mm3,
+    )
+    return {
+        "deepest_offset_mm": result.deepest_offset_mm,
+        "approach_clear": result.approach_clear,
+        "required_reach_mm": result.required_reach_mm,
+        "passed": result.passed,
+        "resting_center": result.resting_center,
+        "search_bound_reached": result.search_bound_reached,
         "message": result.message,
     }
 
