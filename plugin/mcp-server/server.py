@@ -47,6 +47,7 @@ def assembly_motion_check(
     start_offset_mm: float,
     end_offset_mm: float = 0.0,
     steps: int = 50,
+    min_penetration_volume_mm3: float = 0.5,
 ) -> dict:
     """
     Check whether `moving_stl_path` can be moved in a straight line along
@@ -61,6 +62,14 @@ def assembly_motion_check(
     needs either material flex (rarely safe to assume for rigid FDM parts)
     or a different assembly axis where the cross-section doesn't vary.
 
+    NOTE on touching contact: a binary collision flag alone can't tell
+    "genuinely overlapping" apart from "two parts meant to touch flush,
+    zero gap" (e.g. two tiles' boundary walls by design). This tool checks
+    the actual intersection VOLUME at any flagged offset and only reports
+    a real collision if it exceeds `min_penetration_volume_mm3` -- found
+    necessary on a real design where a whole-tile check otherwise flagged
+    a false positive at exactly the flush-touching seam.
+
     axis: a 3-vector, e.g. [1,0,0] for straight-in along X, [0,0,-1] to
         lower straight down in Z. Does not need to be normalized.
     start_offset_mm: how far along axis the moving part starts, in mm,
@@ -70,11 +79,15 @@ def assembly_motion_check(
     end_offset_mm: the final resting offset -- almost always 0.0.
     steps: number of samples along the path checked for collision. Higher
         catches thinner undercuts at the cost of more collision checks.
+    min_penetration_volume_mm3: minimum actual overlap volume to count a
+        flagged offset as a real collision rather than touching contact.
+        Set to 0.0 to restore pure binary collision behavior.
     """
     fixed_mesh = trimesh.load(fixed_stl_path, force="mesh")
     moving_mesh = trimesh.load(moving_stl_path, force="mesh")
     result = check_assembly_motion(
-        fixed_mesh, moving_mesh, axis, start_offset_mm, end_offset_mm, steps
+        fixed_mesh, moving_mesh, axis, start_offset_mm, end_offset_mm, steps,
+        min_penetration_volume_mm3,
     )
     return {
         "clear": result.clear,
@@ -83,6 +96,7 @@ def assembly_motion_check(
         "end_offset_mm": result.end_offset,
         "steps_checked": result.steps_checked,
         "first_collision_offset_mm": result.first_collision_offset,
+        "first_collision_volume_mm3": result.first_collision_volume_mm3,
         "message": result.message,
     }
 

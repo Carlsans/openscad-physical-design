@@ -123,3 +123,42 @@ def test_v3_trapezoid_dovetail_collides_on_straight_x_push():
         "The trapezoid is an undercut relative to X by construction -- a "
         "straight X push should collide regardless of the Z-axis result."
     )
+
+
+def test_flush_touching_contact_is_not_a_real_collision():
+    """Regression for a real false positive found on a whole-tile check (a
+    drawer-organizer example with boundary walls DESIGNED to touch a
+    neighboring tile flush, zero gap): two boxes sharing an exact face,
+    lowered together in Z, register a binary collision the whole way down
+    (they're touching in X the entire time) but have ZERO actual overlap
+    volume -- confirmed here and on the real design by direct boolean
+    intersection. With the volume threshold, this must report clear; with
+    the threshold disabled (min_penetration_volume_mm3=0.0), it must
+    report the old pure-binary collision, showing the two behaviors really
+    are different, not just a default that happens not to matter."""
+    box_a = trimesh.creation.box(extents=[10, 10, 10])
+    box_a.apply_translation([0, 0, 5])  # occupies z=[0,10], x=[-5,5]
+
+    box_b = trimesh.creation.box(extents=[10, 10, 10])
+    box_b.apply_translation([10, 0, 5])  # touches box_a's face at x=5, exactly, zero gap
+
+    # Z-drop: lower box_b from above down onto its final position (already
+    # touching box_a in X the whole time, only Z changes)
+    result_with_threshold = check_assembly_motion(
+        box_a, box_b, axis=[0, 0, -1], start_offset=-20.0, end_offset=0.0, steps=40,
+        min_penetration_volume_mm3=0.5,
+    )
+    assert result_with_threshold.clear, (
+        "Two boxes touching at an exact shared face (zero actual overlap) "
+        f"should report clear with the volume threshold: {result_with_threshold.message}"
+    )
+
+    result_pure_binary = check_assembly_motion(
+        box_a, box_b, axis=[0, 0, -1], start_offset=-20.0, end_offset=0.0, steps=40,
+        min_penetration_volume_mm3=0.0,
+    )
+    assert not result_pure_binary.clear, (
+        "With the threshold disabled, the same touching contact should "
+        "still flag as a binary collision -- confirming the threshold is "
+        "what changed the outcome, not something else."
+    )
