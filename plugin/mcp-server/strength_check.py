@@ -133,3 +133,9 @@ def check_beam_strength(
         support=support,
         message=message,
     )
+
+
+# Alias -- the MCP tool wrapper in server.py is named check_strength in
+# muscle memory more often than not (a real round-trip was lost this
+# project to calling check_strength when only check_beam_strength existed).
+check_strength = check_beam_strength

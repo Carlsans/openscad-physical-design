@@ -91,3 +91,10 @@ def check_mount_hole_orientation(
         hole_axis=a.tolist(),
         message=message,
     )
+
+
+# Alias -- matches the MCP tool's own name (mount_orientation_check in
+# server.py), which doesn't match this function's real name
+# (check_mount_hole_orientation). A real round-trip was lost this project
+# to guessing check_mount_orientation before this existed.
+check_mount_orientation = check_mount_hole_orientation

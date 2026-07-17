@@ -24,8 +24,10 @@ Write down the use-case facts FIRST, so a wrong-but-self-consistent geometry can
 ## 2. Study
 
 - Run `scripts/verify.sh <model.scad>` — one command: render, mesh checks (watertight, body count), paranoid-threshold slice, compact report. Don't hand-roll this chain as separate calls.
-- Check the geometry against the Interrogate answers, not against the code's own claims: `mount_orientation_check` with the interrogated face normal; `assembly_motion_check` with the interrogated largest-rigid-object as the moving body (its leading edge, not its center, is what jams in a tapering cavity); `strength_check`/`stability_check` with the interrogated loads.
+- Check the geometry against the Interrogate answers, not against the code's own claims: `mount_orientation_check` with the interrogated face normal; `assembly_motion_check` with the interrogated largest-rigid-object as the moving body (its leading edge, not its center, is what jams in a tapering cavity); `strength_check`/`stability_check` with the interrogated loads; `keepout_plane_check` for Interrogate answer #4 (Surroundings — what must NOT be collided with), instead of eyeballing mesh bounds; `drop_fit_check` for Interrogate answer #2 (Openings — does the largest rigid feature actually reach its resting position, and how deep does it really get), instead of hand-computing a resting offset.
+- Anything load-bearing that necks down between two features (a funnel/plate junction, a boundary bar): `thin_section_check` measures the thinnest surviving connection directly, instead of hand-rolling a Shapely erosion loop.
 - Anything orientation-critical (teardrop apex, mirrored text): verify by sampling exported mesh vertices, never by eyeballing a render.
+- Never judge a shape from a single render angle: `scripts/render_views.sh <model.scad> <outdir>` gets an iso view plus top/front/side ortho views in one call — a single iso view has misled judgment twice already (a teardrop apex, a funnel/plate junction neck), both times corrected by an orthographic view.
 
 ## 3. Test
 
