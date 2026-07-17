@@ -1,0 +1,18 @@
+{
+  "name": "openscad-physical-design",
+  "displayName": "OpenSCAD Physical Design",
+  "description": "A try/study/test/analyse loop for designing real-world 3D-printable objects in OpenSCAD, plus MCP tools that check assembly-motion feasibility and wall strength before you ever touch a printer.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Carl"
+  },
+  "license": "MIT",
+  "keywords": ["openscad", "3d-printing", "cad", "physical-design", "mcp"],
+  "skills": ["./skills/design-loop"],
+  "mcpServers": {
+    "physical-design-checks": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-server/server.py"]
+    }
+  }
+}

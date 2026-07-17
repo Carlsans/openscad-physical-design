@@ -1,0 +1,22 @@
+[project]
+name = "physical-design-checks"
+version = "0.1.0"
+description = "MCP server: assembly_motion_check and strength_check for OpenSCAD physical designs"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.0.0",
+    "trimesh>=4.0.0",
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "shapely>=2.0.0",
+    "python-fcl>=0.7.0",
+    "mapbox-earcut>=1.0.0",
+    "manifold3d>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0.0"]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

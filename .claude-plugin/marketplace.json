@@ -1,0 +1,17 @@
+{
+  "name": "openscad-physical-design",
+  "owner": {
+    "name": "Carl"
+  },
+  "description": "A Claude Code plugin for designing real-world 3D-printable objects in OpenSCAD: a try/study/test/analyse iteration loop, an assembly-motion feasibility checker, a wall-strength checker, and a portable printability/assembly reference doc.",
+  "plugins": [
+    {
+      "name": "openscad-physical-design",
+      "source": "./plugin",
+      "description": "The design-loop skill, MCP tools (assembly_motion_check, strength_check), and printability/assembly reference doc.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "keywords": ["openscad", "3d-printing", "cad", "physical-design"]
+    }
+  ]
+}
