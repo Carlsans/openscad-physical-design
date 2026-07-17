@@ -2,35 +2,44 @@
 description: A try/study/test/analyse loop for turning a natural-language description of a real-world object into a verified, printable OpenSCAD model. Use whenever asked to design a physical object to be 3D printed.
 ---
 
-# Design loop: try → study → test → analyse
+# Design loop: interrogate → try → study → test → analyse
 
-This is not a one-shot "write the code" task. Treat every physical-object request as four distinct stages, in order. Do not skip Study to get to Test faster — the whole point of this loop is that Study is cheap and catches things Test would otherwise have to discover the hard (physical) way.
+Treat every physical-object request as five stages, in order. Study is cheap and catches what Test would otherwise discover the hard (physical) way — but Interrogate is cheaper still and catches what no geometric check can see at all.
+
+## 0. Interrogate (before any geometry exists)
+
+Write down the use-case facts FIRST, so a wrong-but-self-consistent geometry can never contaminate them. Four questions, answered concretely (numbers, not adjectives):
+
+1. **Mounting/resting**: what real surface does this attach to or rest on, and which direction does the fastener travel? (This — not the code's extrude axis — is later fed to `mount_orientation_check`.)
+2. **Openings**: for every opening/slot/channel, what real object must pass through it — including the largest RIGID feature attached to it (a cable's connector, a tool's handle, a bolt's head)? Measure it; this defines the test body for `assembly_motion_check`. A closed loop sized to the small part of an object is a topology mistake no tolerance tuning fixes.
+3. **Loads**: what forces act on it, from which directions, in the LOADED state (not empty)? → `strength_check` / `stability_check` inputs.
+4. **Surroundings**: what does it sit against or near that its features must NOT collide with (the wall behind a bracket, the desk above an under-desk clip)?
 
 ## 1. Try
-Before writing any OpenSCAD code:
-- Read `../../reference/printability-and-assembly-principles.md` and apply it up front — orientation, overhang strategy, and (if this is a multi-part design) which axis retention will resist vs. which axis assembly will move along.
-- Build the first parametric model with that reasoning already baked in, not bolted on after a failure.
+
+- Compose from tested parts before writing new geometry: this plugin's `lib/physical.scad` (`teardrop_hole`, `inner_fillet_2d`, `wall_plate`, `funnel_channel_2d` — each encodes a bug class solved once), and **BOSL2 when installed** (preferred where it overlaps: its `teardrop()` is equivalent-and-verified, and `round2d(ir=)` fillets every interior corner in one call, eliminating manual fillet placement entirely). A BOSL2 rebuild of a real hook was 47 lines vs 117 hand-rolled, with an identical verified result.
+- Read `../../reference/printability-and-assembly-principles.md` for the principles; apply them up front.
+- Keep file headers SHORT: what it is (1–2 lines) + a `// Tested:` block of real numbers once they exist. Lessons belong in the reference doc, once — not re-narrated per file.
 
 ## 2. Study
-Before ever touching a printer, run every analytical check that applies:
-- **Mesh validity**: watertight, single connected body (or a deliberate, explained exception — e.g. a legitimate sealed internal cavity, distinguishable by volume sign, not just "more than one body").
-- **If multi-part/interlocking**: run this plugin's `assembly_motion_check` MCP tool — give it the two mating shapes and the candidate assembly motion, and confirm it reports a clear path, not a collision.
-- **If a wall/connector will bear handling or working load**: run this plugin's `strength_check` MCP tool on its cross-section before assuming a fix (e.g. thinning a bar to avoid double-covering material at a seam) is free.
-- **If PrusaMCP is available** (companion MCP server, github.com/Noosbai/PrusaMCP): use `analyze_mesh` and `check_printability` for a second, independently-implemented opinion before slicing.
-- **Tolerance-critical fits**: verify any offset-generated clearance is actually uniform (not just "should be" by construction) — sample points along the male boundary and check distance to the female boundary.
+
+- Run `scripts/verify.sh <model.scad>` — one command: render, mesh checks (watertight, body count), paranoid-threshold slice, compact report. Don't hand-roll this chain as separate calls.
+- Check the geometry against the Interrogate answers, not against the code's own claims: `mount_orientation_check` with the interrogated face normal; `assembly_motion_check` with the interrogated largest-rigid-object as the moving body (its leading edge, not its center, is what jams in a tapering cavity); `strength_check`/`stability_check` with the interrogated loads.
+- Anything orientation-critical (teardrop apex, mirrored text): verify by sampling exported mesh vertices, never by eyeballing a render.
 
 ## 3. Test
-- Run a real slice (PrusaMCP's `slice_prusaslicer`, or the local PrusaSlicer CLI directly) — support-line count, filament, print time.
-- When a physical print is possible, ask for it, and ask specifically whether it (a) printed clean, (b) assembles/fits as intended, (c) survives normal handling. Don't assume "no supports needed" and "assembles fine" are the same finding — they're independent facts, discovered independently, exactly as this project's own grid-tile design needed a slice-clean pass AND separately failed assembly AND separately failed strength, three different failures none of which implied the others.
+
+- `verify.sh` already sliced; when a physical print is possible, ask for it, and ask separately whether it (a) printed clean, (b) assembles/fits, (c) survives handling — three independent facts, none implying the others.
 
 ## 4. Analyse
-- Compare what Study predicted against what Test actually found.
-- Append one line to `experiments.jsonl` (create it in the current project if it doesn't exist) with this shape:
+
+- Compare Study's predictions against Test's findings. If they disagree, fix the generalizable thing (reference doc, lib module, or MCP tool), not just the model.
+- Append one line to `experiments.jsonl` (create in the current project if absent):
   ```json
   {"date": "YYYY-MM-DD", "object": "name", "params": {...}, "predicted": {...}, "actual": {...}, "match": true/false, "root_cause_if_mismatch": "..."}
   ```
-- This log is the actual mechanism for improving over time — not a vague notion of "learning," a growing, structured dataset that this plugin's own tools (`strength_check`'s safety margins, `assembly_motion_check`'s tolerance assumptions) can eventually be recalibrated against, once there's enough of it. Don't skip logging a match just because nothing went wrong — a confirmed prediction is data too.
-- If Test contradicted Study, don't just fix the model — update the reference doc or the relevant MCP tool if the miss reveals a generalizable gap (the way this plugin's own `assembly_motion_check` exists specifically because two design failures shared one root cause that no existing check caught).
+  A confirmed prediction is data too.
 
 ## Honest scope
-Study can only check what's been made checkable. It has no access to touch, flex, friction, or weight — those facts only ever arrive through Test, reported by an actual person. Treat every Study pass as narrowing the search space, never as a substitute for Test.
+
+Study can only check what's been made checkable. Consistency tools verify agreement between stated inputs — they cannot catch two inputs that are wrong together, which is exactly what Interrogate exists to prevent. Touch, flex, friction, and weight only ever arrive through a real print handled by a real person.

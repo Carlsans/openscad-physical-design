@@ -13,11 +13,19 @@ All four tools exist because real designs hit these exact failure modes in real 
 
 ```
 plugin/
-  skills/design-loop/SKILL.md     # the try/study/test/analyse workflow
+  skills/design-loop/SKILL.md     # the interrogate/try/study/test/analyse workflow
   reference/printability-and-assembly-principles.md   # portable design principles
-  mcp-server/                     # assembly_motion_check + strength_check, as an MCP server
+  lib/physical.scad               # tested parametric parts (teardrop holes, fillets, plates, funnels)
+  scripts/verify.sh               # one-command render + mesh-check + slice battery
+  mcp-server/                     # the four check tools, as an MCP server
 examples/                         # 3 real designs built with this loop
 ```
+
+Two cost-cutting pieces exist because token-expensive per-object iteration was a real, measured problem (59% of one batch of design files was prose narration, and the same teardrop-hole geometry had been hand-derived three separate times):
+
+- **`lib/physical.scad`** — parametric modules extracted from real, slice-tested designs, each encoding a bug class solved exactly once (teardrop apex orientation, inner-fillet disconnected slivers, mounting-plate hole axis, closed-loop-vs-funnel topology). Compose these; don't re-derive them. Regression-tested in `mcp-server/tests/test_lib_parts.py`, including a slice test proving the teardrop version needs 0 support lines where the plain-circle version does not.
+- **`scripts/verify.sh <model.scad>`** — collapses the whole verification chain (OpenSCAD render → trimesh watertight/body-count → paranoid-threshold PrusaSlicer slice) into one command emitting a ~7-line report, instead of ~10 separate round-trips per iteration.
+- **[BOSL2](https://github.com/BelfrySCAD/BOSL2) is the recommended foundation where it overlaps** (its `teardrop()` was vertex-verified equivalent to this library's, and `round2d(ir=)` fillets every interior corner in one call). `lib/physical.scad` deliberately has no dependencies, so the plugin still works without BOSL2 installed.
 
 ## Requirements
 
