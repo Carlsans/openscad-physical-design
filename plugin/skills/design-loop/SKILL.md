@@ -28,6 +28,7 @@ Write down the use-case facts FIRST, so a wrong-but-self-consistent geometry can
 - Anything load-bearing that necks down between two features (a funnel/plate junction, a boundary bar): `thin_section_check` measures the thinnest surviving connection directly, instead of hand-rolling a Shapely erosion loop.
 - Anything orientation-critical (teardrop apex, mirrored text): verify by sampling exported mesh vertices, never by eyeballing a render.
 - Never judge a shape from a single render angle: `scripts/render_views.sh <model.scad> <outdir>` gets an iso view plus top/front/side ortho views in one call — a single iso view has misled judgment twice already (a teardrop apex, a funnel/plate junction neck), both times corrected by an orthographic view.
+- Token cost matters: prefer `scripts/montage_views.sh` (one composited 2x2 image, measured ~2.56x cheaper than four separate reads) over reading all 4 `render_views.sh` PNGs individually; see `../../reference/token-cost-playbook.md` for the full measured rules.
 
 ## 3. Test
 
