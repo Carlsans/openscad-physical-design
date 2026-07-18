@@ -8,7 +8,7 @@ Treat every physical-object request as five stages, in order. Study is cheap and
 
 ## 0. Interrogate (before any geometry exists)
 
-Write down the use-case facts FIRST, so a wrong-but-self-consistent geometry can never contaminate them. Four questions, answered concretely (numbers, not adjectives):
+Fill `../../reference/object-description-template.md` in words before any geometry — maximum real-world content first (purpose, counterpart objects with measured dims, contacts, fasteners, motions, loads, keepouts); each line of the description maps to a runnable check. Then the four questions below, answered concretely (numbers, not adjectives):
 
 1. **Mounting/resting**: what real surface does this attach to or rest on, and which direction does the fastener travel? (This — not the code's extrude axis — is later fed to `mount_orientation_check`.)
 2. **Openings**: for every opening/slot/channel, what real object must pass through it — including the largest RIGID feature attached to it (a cable's connector, a tool's handle, a bolt's head)? Measure it; this defines the test body for `assembly_motion_check`. A closed loop sized to the small part of an object is a topology mistake no tolerance tuning fixes.
