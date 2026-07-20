@@ -68,11 +68,7 @@ def check_mount_hole_orientation(
     aligned = angle <= angle_tolerance_deg
 
     if aligned:
-        message = (
-            f"OK: hole axis is {angle:.1f} deg from the mounting face's normal "
-            f"(within {angle_tolerance_deg} deg tolerance) -- a fastener through "
-            f"this hole travels through the face's own thickness, as intended."
-        )
+        message = f"OK: {angle:.1f} deg off face normal (tol {angle_tolerance_deg})"
     else:
         message = (
             f"WRONG AXIS: hole is {angle:.1f} deg off the mounting face's normal "

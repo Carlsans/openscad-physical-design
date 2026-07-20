@@ -199,12 +199,19 @@ def check_drop_fit(
     else:
         target_note = f"falls short of the required {required_reach_mm}mm reach."
 
-    message = (
-        f"Deepest collision-free reach: {deepest:.3f}mm along axis "
-        f"{axis_arr.tolist()} from start_position ({note}). Approach path "
-        f"{'is' if approach_clear else 'is NOT'} clear "
-        f"({motion.message}). {target_note}"
-    )
+    if approach_clear and passed is not False:
+        # terse on the good path; keep the embedded motion detail for failures
+        message = (
+            f"reach {deepest:.3f}mm along {axis_arr.tolist()} ({note}); "
+            f"approach clear; {target_note}"
+        )
+    else:
+        message = (
+            f"Deepest collision-free reach: {deepest:.3f}mm along axis "
+            f"{axis_arr.tolist()} from start_position ({note}). Approach path "
+            f"{'is' if approach_clear else 'is NOT'} clear "
+            f"({motion.message}). {target_note}"
+        )
 
     return DropFitResult(
         deepest_offset_mm=float(deepest),

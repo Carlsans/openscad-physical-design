@@ -54,10 +54,7 @@ def check_keepout_plane(mesh, plane_point, plane_normal, tolerance_mm: float = 0
     worst_violation = max(0.0, -min_dist)
 
     if passed:
-        message = (
-            f"OK: worst vertex is {min_dist:.3f}mm on the allowed side of the "
-            f"keep-out plane (tolerance {tolerance_mm}mm)."
-        )
+        message = f"OK: worst vertex {min_dist:.3f}mm on allowed side (tol {tolerance_mm}mm)"
     else:
         message = (
             f"KEEPOUT VIOLATION: worst vertex is {worst_violation:.3f}mm past "

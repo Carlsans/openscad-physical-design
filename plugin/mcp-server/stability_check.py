@@ -136,9 +136,9 @@ def check_stability(
 
     if not tips:
         message = (
-            f"OK: restoring moment {restoring_moment:.0f} N*mm vs overturning "
-            f"{overturning_moment:.0f} N*mm (safety factor {safety_factor:.2f}x, "
-            f"{min_safety_factor}x required)."
+            f"OK: restoring {restoring_moment:.0f} vs overturning "
+            f"{overturning_moment:.0f} N*mm, SF {safety_factor:.2f}x "
+            f"(req {min_safety_factor}x)"
         )
     else:
         message = (

@@ -111,9 +111,9 @@ def check_beam_strength(
 
     if passed:
         message = (
-            f"OK: {stress:.2f} MPa vs {allowable:.2f} MPa allowable "
-            f"(safety factor {safety_factor_achieved:.1f}x, {min_safety_factor}x required). "
-            f"Deflection under load: {deflection:.3f}mm over a {span_mm}mm span."
+            f"OK: {stress:.2f}/{allowable:.2f} MPa, SF "
+            f"{safety_factor_achieved:.1f}x (req {min_safety_factor}x), "
+            f"defl {deflection:.3f}mm/{span_mm}mm"
         )
     else:
         message = (

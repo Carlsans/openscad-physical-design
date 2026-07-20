@@ -151,9 +151,8 @@ def check_thin_section(
         )
     elif passed:
         message = (
-            f"OK: thinnest connection ~{min_t:.2f}mm at z={min_z:.2f}mm "
-            f"(>= {min_wall_mm}mm required). Per-Z thickness: "
-            f"{ {round(k,2): round(v,2) for k,v in per_z.items()} }."
+            f"OK: min ~{min_t:.2f}mm at z={min_z:.2f} (req {min_wall_mm}); "
+            f"per-z { {round(k,2): round(v,2) for k,v in per_z.items()} }"
         )
     else:
         message = (

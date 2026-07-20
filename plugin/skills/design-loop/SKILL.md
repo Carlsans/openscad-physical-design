@@ -2,6 +2,8 @@
 description: A try/study/test/analyse loop for turning a natural-language description of a real-world object into a verified, printable OpenSCAD model. Use whenever asked to design a physical object to be 3D printed.
 ---
 
+
+**Token-constrained agent? Read `../../reference/QUICKSTART.md` instead of this file + API.md + the playbook — same rules, ~4x fewer tokens.**
 # Design loop: interrogate → try → study → test → analyse
 
 Treat every physical-object request as five stages, in order. Study is cheap and catches what Test would otherwise discover the hard (physical) way — but Interrogate is cheaper still and catches what no geometric check can see at all.

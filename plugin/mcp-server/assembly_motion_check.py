@@ -108,12 +108,11 @@ def check_assembly_motion(
 
     clear = first_collision is None
     if clear:
+        # terse on pass -- every word here is paid for on every call
         message = (
-            f"Path is clear across all {steps} sampled offsets from "
-            f"{start_offset} to {end_offset} along axis {axis_arr.tolist()} "
-            f"(any binary-collision flags seen along the way had less than "
-            f"{min_penetration_volume_mm3}mm^3 of actual overlap -- treated "
-            f"as touching contact, not a real collision)."
+            f"clear: {steps} steps, {start_offset}->{end_offset} along "
+            f"{axis_arr.tolist()} (sub-{min_penetration_volume_mm3}mm^3 "
+            f"contact ignored)"
         )
     else:
         message = (
