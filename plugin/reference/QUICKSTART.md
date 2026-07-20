@@ -12,14 +12,21 @@ ROOT = ~/Projects/openscad-physical-design/plugin
 - Mounting face normal comes from the real-world use case, never from the code's own construction; a profile-edge mount face (horizontal hole in print) needs teardrop, an extruded-end-face mount (vertical hole) needs plain — derive per design.
 - For openings: test the LARGEST rigid feature (plug overmold, band, end cap), its LEADING FACE, at its natural resting position.
 
-**Checks (python fn / key args / result fields)** — full detail in API.md only if these fail you:
-- `check_assembly_motion(fixed_mesh, moving_mesh, axis, start_offset, end_offset=0, steps=50, min_penetration_volume_mm3=0.5)` → `.clear .first_collision_offset .message`
-- `check_beam_strength(width_mm, thickness_mm, span_mm, load_n, support="simply_supported"|"cantilever", material="PLA")` → `.passed .safety_factor_achieved` (alias check_strength)
-- `check_mount_hole_orientation(mounting_face_normal, hole_axis, angle_tolerance_deg=5)` → `.aligned .angle_deg` (alias check_mount_orientation)
-- `check_stability(mass_kg, com_xy, base_polygon_xy, force_n=0, force_height_mm=0, force_direction_xy=(1,0))` → `.stands_at_rest .tips_under_load .safety_factor`
-- `check_thin_section(mesh, region_a_box, region_b_box, z_heights=None, min_wall_mm=3)` → `.passed .min_thickness_mm` (boxes = [minx,miny,maxx,maxy], must overlap the real features)
-- `check_keepout_plane(mesh, plane_point, plane_normal, tolerance_mm=0.01)` → `.passed .worst_violation_mm` (normal points to ALLOWED side)
-- `check_drop_fit(fixed_mesh, object_extents, axis, start_position, search_bound_mm, required_reach_mm=None)` → `.deepest_offset_mm .approach_clear .passed .resting_center`
-Meshes are `trimesh.load(stl)`; results are dataclasses (`.field`, not `["field"]`).
+**Checks — use the one-line CLI, don't author python heredocs** (`PY = ROOT/mcp-server/.venv/bin/python`, chain with `&&` in one bash call; exit 0 = pass):
+```
+PY ROOT/scripts/checks.py inspect   --stl f.stl [--z 10,50]   # bounds + per-z material extents -- ALWAYS derive probe boxes/coords from this, never guess
+PY ROOT/scripts/checks.py motion    --fixed a.stl --moving b.stl --axis 0,0,-1 --start -40
+PY ROOT/scripts/checks.py strength  --width 20 --thick 8 --span 40 --load 35 --support cantilever
+PY ROOT/scripts/checks.py mount     --normal 0,1,0 --hole 0,1,0
+PY ROOT/scripts/checks.py stability --mass 0.5 --com 10,0 --base x1,y1,x2,y2,... --force 15 --height 80
+PY ROOT/scripts/checks.py thin      --stl f.stl --a minx,miny,maxx,maxy --b ... [--z 2.5,10] [--min 3]
+PY ROOT/scripts/checks.py keepout   --stl f.stl --point 0,0,0 --normal 0,1,0
+PY ROOT/scripts/checks.py dropfit   --stl f.stl --extents 16,8,18 --axis 0,0,-1 --start x,y,z --bound 70 [--need 40]
+```
+Direct python (custom bodies, e.g. a torus test ring) only when the CLI can't express it — signatures in API.md.
+
+**Lib signatures (do NOT read the lib source to learn these)**:
+- physical.scad: `teardrop_hole(d, len, axis="x"|"y"|"z")` bore from origin along +axis, apex +Z, z=plain circle; `inner_fillet_2d(r, orient=0|90|180|270)` corner at origin; `wall_plate(h, t, depth, hole_d, hole_margin)` wall face x=0, X-axis teardrops; `funnel_channel_2d(cable_d, mouth_w, funnel_h, wall_t=2.5, clearance=0.5)` cradle at origin, mouth +Y.
+- counterparts.scad (jar axis +Z up, all solids): `mason_jar_regular(body_h=120)` body Ø86/shoulder/neck Ø67/band Ø76.5 skirt 9.5 w/ real undercut, plus `mason_jar_regular_2d(h)` radial half-profile for rotate_extrude; `usb_a_plug()` 12x4.5x12 shell + 16x8x18 overmold; `wood_screw_no8(l=25)` 4.2 shaft, 8.4 head, 82° countersink; `broom_handle(l=120)` Ø25 + Ø30x8 cap.
 
 **Loop**: Interrogate in words first (purpose+gravity, counterpart objects w/ measured dims, contacts, fasteners+direction, motions incl. largest-rigid-feature, loads loaded-state, keepouts — template: object-description-template.md) → compose from libs, don't derive → verify.sh + the checks that map to your interrogate answers → montage, one read → append predicted-vs-actual line to repo-root experiments.jsonl (copy last line's schema). Headers: 1-2 lines + `// Tested:` real numbers only after running. Batch checks into single python calls. NO git unless told.

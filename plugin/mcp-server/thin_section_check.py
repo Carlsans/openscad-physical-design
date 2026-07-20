@@ -41,6 +41,22 @@ class ThinSectionResult:
     message: str
 
 
+def section_regions(mesh, z):
+    """Cross-section polygons at height z, in GLOBAL XY (transform applied).
+    Public: also used by scripts/checks.py `inspect` to derive probe boxes."""
+    section = mesh.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+    if section is None:
+        return []
+    planar, transform = section.to_2D()
+    polys = list(planar.polygons_full)
+    if not polys:
+        return []
+    a, b = transform[0, 0], transform[0, 1]
+    d, e = transform[1, 0], transform[1, 1]
+    xoff, yoff = transform[0, 3], transform[1, 3]
+    return [affine_transform(q, [a, b, d, e, xoff, yoff]) for q in polys]
+
+
 def _thickness_at_z(mesh, box_a, box_b, z, max_probe_mm, step_mm):
     """Erosion-based thickness estimate of the A-B connection at height z.
     Returns None if the mesh has no cross-section at z at all; 0.0 if the
