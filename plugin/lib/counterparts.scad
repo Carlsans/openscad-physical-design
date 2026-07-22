@@ -177,3 +177,27 @@ module broom_handle(l=120){
             cylinder(d=cap_d, h=cap_h);
     }
 }
+
+// ---------------------------------------------------------------------------
+// us_dime() -- US dime coin: Ø17.91mm x 1.35mm thick, mass 2.268g (given,
+// real minted spec). Added for examples/35 (espresso balance calibration
+// weights): dimes are the "final coarse trim" mass a user stacks inside a
+// printed weight shell to correct for FDM print-to-print mass variation --
+// this is the SAME counterparts.scad pattern as every other module here
+// (one real-object source of truth, used BOTH as a subtraction tool to cut
+// the coin-stack cavity AND as the drop_fit_check test body confirming a
+// stack of N coins actually fits the cavity depth).
+// Axis: +Z, base (one face) at Z=0, top face at Z=1.35 -- same "base at
+// z=0" convention as wood_screw_no8's tip. A caller stacking N dimes simply
+// translates copies by n*1.35 in Z (see examples/35's dime_stack()).
+// Modeled as a plain flat cylinder -- no reeded edge, no portrait relief.
+// Real dimes have a fine reeded (ridged) edge and raised design in low
+// relief, but neither changes the envelope a cavity/fit check cares about
+// (overall diameter and thickness), so -- like wood_screw_no8's flat tip --
+// the surface detail is deliberately not modeled.
+// ---------------------------------------------------------------------------
+module us_dime(){
+    d = 17.91;  // given: US dime diameter
+    h = 1.35;   // given: US dime thickness
+    cylinder(d=d, h=h);
+}

@@ -135,3 +135,18 @@ def test_broom_handle_dims(tmp_path):
     assert abs((b[1][2] - b[0][2]) - 120) < TOL, "overall length should equal l=120mm"
     assert abs((b[1][0] - b[0][0]) - 30) < TOL, "cap diameter should be 30mm"
     assert abs((b[1][1] - b[0][1]) - 30) < TOL, "cap diameter should be 30mm (Y)"
+
+
+# ---------------------------------------------------------------------------
+# us_dime: Ø17.91mm x 1.35mm thick flat cylinder (examples/35 espresso
+# balance calibration weights use this as both the cavity-cutting tool and
+# the drop_fit_check test body for a coin stack).
+# ---------------------------------------------------------------------------
+@needs_openscad
+def test_us_dime_dims(tmp_path):
+    m = render(tmp_path, "us_dime();", "dime")
+    assert_watertight_single_body(m)
+    b = m.bounds
+    assert abs((b[1][0] - b[0][0]) - 17.91) < TOL, "dime diameter should be 17.91mm"
+    assert abs((b[1][1] - b[0][1]) - 17.91) < TOL, "dime diameter should be 17.91mm (Y)"
+    assert abs((b[1][2] - b[0][2]) - 1.35) < TOL, "dime thickness should be 1.35mm"
