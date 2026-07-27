@@ -1,6 +1,6 @@
 # OpenSCAD Physical Design
 
-A Claude Code plugin for designing real-world, 3D-printable objects in OpenSCAD. It packages a repeatable **try → study → test → analyse** iteration loop, plus seven MCP tools that catch failure classes no mesh check or slicer support-count ever will:
+A Claude Code plugin for designing real-world, 3D-printable objects in OpenSCAD. It packages a repeatable **try → study → test → analyse** iteration loop, plus nine MCP tools that catch failure classes no mesh check or slicer support-count ever will:
 
 - **`assembly_motion_check`** — for multi-part/interlocking designs, checks whether one part can actually be moved into its mated position along a candidate straight-line axis without colliding with the other. Catches undercut-vs-assembly-axis mismatches (a connector that needs to flex to assemble) before you ever print it.
 - **`strength_check`** — estimates whether a given wall/connector cross-section survives a stated load, using basic beam theory with an FDM-appropriate safety knockdown. Catches "geometrically valid but too thin to survive handling" before you ever print it.
@@ -9,8 +9,10 @@ A Claude Code plugin for designing real-world, 3D-printable objects in OpenSCAD.
 - **`thin_section_check`** — measures the thinnest surviving connection between two named features (e.g. a funnel wall and the plate it joins) via progressive erosion of a cross-section. Replaces a Shapely erosion loop that had been hand-rolled twice on real designs.
 - **`keepout_plane_check`** — checks whether any part of a mesh crosses a stated keep-out plane (e.g. "nothing may project behind the wall-mounting plane"). Replaces manually reading mesh bounds.
 - **`drop_fit_check`** — checks whether the largest RIGID feature that must pass through an opening (a connector, an end cap — not the cable/handle it's attached to) can actually drop/slide into its resting position, and how deep it really gets. Automates the cable-clip bug class (a closed loop sized to the bare cable that could never admit its rigid connector) instead of a hand-computed resting position.
+- **`fit_search_check`** — grid-searches the translation offset that seats one part against another when that offset is too hard to derive by hand (an angled slot, a drafted tenon, a keyhole/quick-release lock) but easy to bound roughly by eye. Built after manually deriving a mating transform through a sloped mortise took several attempts on a real design — only finds a collision-free destination, not whether a clear path leads to it, so always pair it with `assembly_motion_check` afterward.
+- **`pivot_equilibrium_check`** — for anything free to rotate about a round rod/hinge (not a wedge/knife-edge, which resists rotation once seated): finds the gravity equilibrium angle (where the hanging body's own center of gravity settles directly below the pivot), and, given the neighboring fixed part, whether that angle is actually reachable or where the mechanism jams against something first instead. Built after a bracket hanging from a free-rotating tenon rod needed its real hanging angle worked out by hand more than once.
 
-All seven tools exist because real designs hit these exact failure modes in real testing, and nothing in the existing mesh-validation/slicing toolchain caught any of them. See `plugin/mcp-server/tests/` for all seven tools' regression tests, built directly from that real geometry — including cases (the wall bracket, the monitor riser) where the tool caught a genuine design mistake before it was ever presented as finished. See `plugin/mcp-server/API.md` for exact python function signatures and result-dataclass field names alongside each MCP tool name — they don't always match, and guessing has cost real round-trips.
+All nine tools exist because real designs hit these exact failure modes in real testing, and nothing in the existing mesh-validation/slicing toolchain caught any of them. See `plugin/mcp-server/tests/` for all nine tools' regression tests, built directly from that real geometry — including cases (the wall bracket, the monitor riser) where the tool caught a genuine design mistake before it was ever presented as finished. See `plugin/mcp-server/API.md` for exact python function signatures and result-dataclass field names alongside each MCP tool name — they don't always match, and guessing has cost real round-trips.
 
 ## What's in here
 
@@ -21,7 +23,7 @@ plugin/
   lib/physical.scad               # tested parametric parts (teardrop holes, fillets, plates, funnels)
   scripts/verify.sh               # one-command render + mesh-check + slice battery
   scripts/render_views.sh         # one-command 4-view render (iso + top/front/side ortho)
-  mcp-server/                     # the seven check tools, as an MCP server, plus API.md
+  mcp-server/                     # the nine check tools, as an MCP server, plus API.md
 examples/                         # 4 real designs built with this loop
 ```
 

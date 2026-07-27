@@ -22,6 +22,14 @@ PY ROOT/scripts/checks.py stability --mass 0.5 --com 10,0 --base x1,y1,x2,y2,...
 PY ROOT/scripts/checks.py thin      --stl f.stl --a minx,miny,maxx,maxy --b ... [--z 2.5,10] [--min 3]
 PY ROOT/scripts/checks.py keepout   --stl f.stl --point 0,0,0 --normal 0,1,0
 PY ROOT/scripts/checks.py dropfit   --stl f.stl --extents 16,8,18 --axis 0,0,-1 --start x,y,z --bound 70 [--need 40]
+PY ROOT/scripts/checks.py fitsearch --fixed a.stl --moving b.stl --bounds dx1,dx2,dy1,dy2,dz1,dz2 [--steps 5] [--refine 2] [--maxvol 0.5]
+  # finds the offset that seats `moving` against `fixed` when it's easier to bound roughly (by eye)
+  # than derive by hand (angled slots, drafted tenons, keyhole locks). Still confirm with `motion`
+  # along the real insertion axis afterward -- this only finds A destination, not the approach path.
+PY ROOT/scripts/checks.py pivot --hanging h.stl --point 0,0,0 --axis 0,1,0 [--gravity 0,0,-1] [--fixed f.stl]
+  # for anything free to rotate about a pivot (round rod/hinge, NOT a wedge/knife-edge -- those
+  # resist rotation once seated): finds the gravity equilibrium angle (CG settles below the pivot),
+  # and with --fixed, whether that's reachable or where the real mechanical stop is instead.
 ```
 Direct python (custom bodies, e.g. a torus test ring) only when the CLI can't express it — signatures in API.md.
 
@@ -30,3 +38,5 @@ Direct python (custom bodies, e.g. a torus test ring) only when the CLI can't ex
 - counterparts.scad (jar axis +Z up, all solids): `mason_jar_regular(body_h=120)` body Ø86/shoulder/neck Ø67/band Ø76.5 skirt 9.5 w/ real undercut, plus `mason_jar_regular_2d(h)` radial half-profile for rotate_extrude; `usb_a_plug()` 12x4.5x12 shell + 16x8x18 overmold; `wood_screw_no8(l=25)` 4.2 shaft, 8.4 head, 82° countersink; `broom_handle(l=120)` Ø25 + Ø30x8 cap.
 
 **Loop**: Interrogate in words first (purpose+gravity, counterpart objects w/ measured dims, contacts, fasteners+direction, motions incl. largest-rigid-feature, loads loaded-state, keepouts — template: object-description-template.md) → compose from libs, don't derive → verify.sh + the checks that map to your interrogate answers → montage, one read → append predicted-vs-actual line to repo-root experiments.jsonl (copy last line's schema). Headers: 1-2 lines + `// Tested:` real numbers only after running. Batch checks into single python calls. NO git unless told.
+
+**Multi-part assembled view**: per-part montages never show whether the SYSTEM fits together. Add one more part-selector case -- `debug_full_assembly()` -- that composes every real part at its own checked seated position (reuse each joint's already-verified seating transform, don't re-derive by eye), then montage THAT. This is the only thing that actually answers "what does this look like fully assembled."
