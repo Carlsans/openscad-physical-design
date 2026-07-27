@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""One-line CLI for the seven checks -- exists to cut agent-authored
+"""One-line CLI for the ten checks -- exists to cut agent-authored
 python-heredoc boilerplate (measured ~1.5k output tokens per check batch).
 
 Usage (vectors/boxes are comma-separated):
@@ -10,6 +10,24 @@ Usage (vectors/boxes are comma-separated):
   checks.py thin      --stl f.stl --a 26,10,34,18 --b 0,0,26,28 [--z 2.5,10] [--min 3]
   checks.py keepout   --stl f.stl --point 0,0,0 --normal 0,1,0 [--tol 0.01]
   checks.py dropfit   --stl f.stl --extents 16,8,18 --axis 0,0,-1 --start 45,14,80 --bound 70 [--need 40] [--steps 60]
+  checks.py fitsearch --fixed a.stl --moving b.stl --bounds 8,26,8,26,2,9 [--steps 5] [--refine 2] [--maxvol 0.5]
+    -- finds the translation offset that seats `moving` against `fixed` when
+    it's easier to bound roughly (by eye) than derive by hand (angled slots,
+    drafted tenons, keyhole locks). bounds = dx_min,dx_max,dy_min,dy_max,dz_min,dz_max.
+    Still confirm the result with `motion` along the real insertion axis --
+    this only finds the destination, not whether a clear path leads to it.
+  checks.py pivot     --hanging h.stl --point 0,0,0 --axis 0,1,0 [--gravity 0,0,-1] [--fixed f.stl] [--steps 181] [--minvol 0.5]
+    -- for a body free to rotate about a pivot (round rod/hinge -- point +
+    axis, body given at its current rotation=0 pose): finds the gravity
+    equilibrium angle (CG settles directly below the pivot); if --fixed is
+    given, checks whether that's reachable or finds the real mechanical
+    stop angle instead.
+  checks.py flexure   --len 40 --width 15 --thick 2 --defl 6 [--support cantilever] [--material PETG] [--need 20] [--sf 1.5]
+    -- for a printed SPRING/flexure: force it delivers at a deflection
+    (spring rate) + whether peak stress stays under yield. --len is the
+    flexing length (rate ~1/len^3), --thick the bending dimension (rate
+    ~thick^3, stress ~1/thick^2), --width adds force with no stress cost;
+    --defl is the spring's own travel. --need sets a minimum force target.
 Multiple invocations can be chained in one bash call with &&.
 Exit code 0 = check passed/clear, 1 = failed, 2 = usage error.
 """
@@ -86,6 +104,33 @@ def main():
     d.add_argument("--need", type=float, default=None)
     d.add_argument("--steps", type=int, default=60)
 
+    fs = sub.add_parser("fitsearch")
+    fs.add_argument("--fixed", required=True)
+    fs.add_argument("--moving", required=True)
+    fs.add_argument("--bounds", required=True, type=vec)  # flat dx1,dx2,dy1,dy2,dz1,dz2
+    fs.add_argument("--steps", type=int, default=5)
+    fs.add_argument("--refine", type=int, default=2)
+    fs.add_argument("--maxvol", type=float, default=0.5)
+
+    pv = sub.add_parser("pivot")
+    pv.add_argument("--hanging", required=True)
+    pv.add_argument("--point", required=True, type=vec)
+    pv.add_argument("--axis", required=True, type=vec)
+    pv.add_argument("--gravity", type=vec, default=[0.0, 0.0, -1.0])
+    pv.add_argument("--fixed", default=None)
+    pv.add_argument("--steps", type=int, default=181)
+    pv.add_argument("--minvol", type=float, default=0.5)
+
+    fx = sub.add_parser("flexure")
+    fx.add_argument("--len", required=True, type=float)
+    fx.add_argument("--width", required=True, type=float)
+    fx.add_argument("--thick", required=True, type=float)
+    fx.add_argument("--defl", required=True, type=float)
+    fx.add_argument("--support", default="cantilever")
+    fx.add_argument("--material", default="PETG")
+    fx.add_argument("--need", type=float, default=None)
+    fx.add_argument("--sf", type=float, default=1.5)
+
     a = p.parse_args()
     import trimesh
 
@@ -137,12 +182,34 @@ def main():
         from keepout_plane_check import check_keepout_plane
         r = check_keepout_plane(trimesh.load(a.stl, force="mesh"), a.point, a.normal, a.tol)
         ok = r.passed
-    else:  # dropfit
+    elif a.cmd == "flexure":
+        from flexure_force_check import check_flexure_force
+        r = check_flexure_force(a.len, a.width, a.thick, a.defl, a.material,
+                                a.support, a.need, a.sf)
+        ok = r.passed
+    elif a.cmd == "dropfit":
         from drop_fit_check import check_drop_fit
         r = check_drop_fit(trimesh.load(a.stl, force="mesh"), a.extents, a.axis,
                            a.start, a.bound, a.need, a.steps)
         ok = bool(r.passed) if r.passed is not None else r.approach_clear
         print(f"{a.cmd}: {r.message} resting_center={[round(c, 2) for c in r.resting_center]}")
+        sys.exit(0 if ok else 1)
+    elif a.cmd == "fitsearch":
+        from fit_search_check import check_fit_search
+        bounds = [tuple(a.bounds[i:i + 2]) for i in range(0, len(a.bounds), 2)]
+        r = check_fit_search(trimesh.load(a.fixed, force="mesh"), trimesh.load(a.moving, force="mesh"),
+                             bounds, a.steps, a.refine, a.maxvol)
+        ok = r.passed
+        print(f"{a.cmd}: {r.message} best_offset_mm={[round(c, 3) for c in r.best_offset_mm]}")
+        sys.exit(0 if ok else 1)
+    else:  # pivot
+        from pivot_equilibrium_check import check_pivot_equilibrium
+        fixed_mesh = trimesh.load(a.fixed, force="mesh") if a.fixed else None
+        r = check_pivot_equilibrium(trimesh.load(a.hanging, force="mesh"), a.point, a.axis,
+                                    a.gravity, fixed_mesh, a.steps, a.minvol)
+        ok = r.reachable
+        print(f"{a.cmd}: {r.message} free_deg={r.free_equilibrium_deg:.2f} "
+              f"constrained_deg={r.constrained_equilibrium_deg:.2f}")
         sys.exit(0 if ok else 1)
 
     print(f"{a.cmd}: {r.message}")

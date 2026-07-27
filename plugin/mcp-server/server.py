@@ -1,4 +1,4 @@
-"""MCP stdio server: seven physical-design checks for 3D-printable parts.
+"""MCP stdio server: eleven physical-design checks for 3D-printable parts.
 
 Docstrings here are deliberately terse -- they are injected into every
 session as tool schema. Full rationale, failure-history, and usage guidance
@@ -18,14 +18,21 @@ from stability_check import check_stability
 from thin_section_check import check_thin_section
 from keepout_plane_check import check_keepout_plane
 from drop_fit_check import check_drop_fit
+from fit_search_check import check_fit_search
+from pivot_equilibrium_check import check_pivot_equilibrium
+from flexure_force_check import check_flexure_force
+from rolling_scale_check import check_rolling_scale
 
 mcp = FastMCP(
     name="physical-design-checks",
     instructions=(
         "Pre-print checks for physical designs: assembly motion, beam "
         "strength, mount-hole orientation, tip-over stability, thin "
-        "sections, keep-out planes, drop-in fit. STL tools take file paths "
-        "(openscad -o part.stl part.scad). None replace a real print test."
+        "sections, keep-out planes, drop-in fit, fit search, pivot "
+        "equilibrium, flexure force (spring rate + yield), rolling-scale "
+        "response (a curved rocker's weight read-out linearity + tip). STL "
+        "tools take file paths (openscad -o part.stl part.scad). None "
+        "replace a real print test."
     ),
 )
 
@@ -228,6 +235,154 @@ def drop_fit_check(
         "passed": result.passed,
         "resting_center": result.resting_center,
         "search_bound_reached": result.search_bound_reached,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def fit_search_check(
+    fixed_stl_path: str,
+    moving_stl_path: str,
+    bounds: list[list[float]],
+    steps: int = 5,
+    refine_passes: int = 2,
+    max_volume_mm3: float = 0.5,
+) -> dict:
+    """Search for the translation offset that seats moving_stl against
+    fixed_stl when that offset is too hard to derive by hand (angled slots,
+    drafted tenons, keyhole locks). bounds = [[dx_min,dx_max],[dy_min,dy_max],
+    [dz_min,dz_max]], a rough box you expect the real seat to fall inside.
+    Coarse-to-fine grid search on real intersection volume, translation only
+    (no rotation). Still confirm the result with assembly_motion_check along
+    the real insertion axis -- this only finds the destination, not whether
+    a clear path leads to it.
+    """
+    fixed_mesh = trimesh.load(fixed_stl_path, force="mesh")
+    moving_mesh = trimesh.load(moving_stl_path, force="mesh")
+    result = check_fit_search(
+        fixed_mesh, moving_mesh, bounds, steps, refine_passes, max_volume_mm3,
+    )
+    return {
+        "best_offset_mm": result.best_offset_mm,
+        "best_volume_mm3": result.best_volume_mm3,
+        "passed": result.passed,
+        "evaluations": result.evaluations,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def pivot_equilibrium_check(
+    hanging_stl_path: str,
+    pivot_point: list[float],
+    pivot_axis: list[float],
+    gravity_dir: list[float] = [0.0, 0.0, -1.0],
+    fixed_stl_path: Optional[str] = None,
+    steps: int = 181,
+    min_penetration_volume_mm3: float = 0.5,
+) -> dict:
+    """For a body free to rotate about a pivot (a round rod/hinge -- point +
+    axis, in the body's own current/rotation=0 pose): finds the gravity
+    equilibrium angle (where its own CG settles directly below the pivot).
+    If fixed_stl_path is given, also checks whether that angle is reachable
+    without colliding it, and if not, scans for the real mechanical stop
+    angle instead. Only rotates about the ONE given axis -- doesn't discover
+    pivots on its own.
+    """
+    hanging_mesh = trimesh.load(hanging_stl_path, force="mesh")
+    fixed_mesh = trimesh.load(fixed_stl_path, force="mesh") if fixed_stl_path else None
+    result = check_pivot_equilibrium(
+        hanging_mesh, pivot_point, pivot_axis, gravity_dir, fixed_mesh,
+        steps, min_penetration_volume_mm3,
+    )
+    return {
+        "free_equilibrium_deg": result.free_equilibrium_deg,
+        "reachable": result.reachable,
+        "collision_at_equilibrium_mm3": result.collision_at_equilibrium_mm3,
+        "constrained_equilibrium_deg": result.constrained_equilibrium_deg,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def flexure_force_check(
+    length_mm: float,
+    width_mm: float,
+    thickness_mm: float,
+    deflection_mm: float,
+    material: Literal["PLA", "PETG", "ABS"] = "PETG",
+    support: Literal["cantilever", "simply_supported"] = "cantilever",
+    required_force_n: Optional[float] = None,
+    min_safety_factor: float = 1.5,
+) -> dict:
+    """For a printed compliant SPRING/flexure: the force it delivers at a
+    given deflection (its spring rate) and whether peak bending stress stays
+    under yield. length_mm is the flexing (developed) length -- rate ~
+    1/length^3; thickness_mm is the dimension that bends -- rate ~ thickness^3
+    but stress ~ 1/thickness^2 (the core tension); width_mm adds force with no
+    stress cost. deflection_mm is the spring's OWN travel (apply any lever
+    ratio separately). Pass required_force_n to also require it be strong
+    enough. Static only -- says nothing about cyclic fatigue.
+    """
+    result = check_flexure_force(
+        length_mm, width_mm, thickness_mm, deflection_mm, material, support,
+        required_force_n, min_safety_factor,
+    )
+    return {
+        "passed": result.passed,
+        "spring_rate_n_per_mm": result.spring_rate_n_per_mm,
+        "force_at_deflection_n": result.force_at_deflection_n,
+        "peak_stress_mpa": result.peak_stress_mpa,
+        "allowable_stress_mpa": result.allowable_stress_mpa,
+        "max_safe_deflection_mm": result.max_safe_deflection_mm,
+        "safety_factor_achieved": result.safety_factor_achieved,
+        "material": result.material,
+        "support": result.support,
+        "message": result.message,
+    }
+
+
+@mcp.tool()
+def rolling_scale_check(
+    silhouette_xy: list[list[float]],
+    bottom_xy: list[list[float]],
+    thickness_mm: float,
+    pan_xy: list[float],
+    weights_g: Optional[list[float]] = None,
+    density_g_mm3: float = 1.27e-3,
+    infill_fraction: float = 1.0,
+    max_tilt_deg: float = 40.0,
+    contact_margin_mm: float = 5.0,
+    max_volume_cm3: float = 60.0,
+    min_linearity_r2: float = 0.99,
+) -> dict:
+    """For a single-part rolling ROCKER SCALE (a curved-bottom beam that rolls on
+    a flat table; a load on one end rolls it to a new contact point = the
+    reading): the contact-point-vs-weight response, its linearity (even scale?),
+    tilt, and tip-over. silhouette_xy = side-view outline [[x,z],...] (sets mass
+    + CoM); bottom_xy = the DENSE rolling curve [[x,z],...] x-increasing (>=~100
+    pts). pan_xy = where the weight sits. Gravity cancels (torque balance), so
+    only mass RATIOS matter -- absolute calibration stays external. Use an
+    inflection-free curve (arc/parabola/quartic); a sine/wave has a dead zone.
+    """
+    result = check_rolling_scale(
+        silhouette_xy, bottom_xy, thickness_mm, pan_xy, weights_g,
+        density_g_mm3, infill_fraction, max_tilt_deg, contact_margin_mm,
+        max_volume_cm3, min_linearity_r2,
+    )
+    return {
+        "passed": result.passed,
+        "mass_g": result.mass_g,
+        "volume_cm3": result.volume_cm3,
+        "weights_g": result.weights_g,
+        "contact_x_mm": result.contact_x_mm,
+        "mark_s_mm": result.mark_s_mm,
+        "tilt_deg": result.tilt_deg,
+        "stable": result.stable,
+        "linearity_r2": result.linearity_r2,
+        "mark_spacing_mm_per_g": result.mark_spacing_mm_per_g,
+        "span_mm": result.span_mm,
+        "tips": result.tips,
         "message": result.message,
     }
 
